@@ -34,6 +34,7 @@ from app.schemas.auth import (
     UserOut,
     WhatsAppIn,
     WhatsAppLoginIn,
+    WhatsAppVerifiedOut,
     WhatsAppVerifyIn,
 )
 from app.services import whatsapp
@@ -170,6 +171,31 @@ def signup_complete(body: SignupCompleteIn, db: DB = Depends(get_db)):
 # --------------------------------------------------------------------- WHATSAPP
 # The same three steps with a number in place of the email. `/signup/complete` and
 # `/forgot/reset` are shared: the token already says what was verified.
+@router.post("/whatsapp/start", response_model=OtpStartOut, summary="Sign in or up by code")
+def whatsapp_start(body: WhatsAppIn, request: Request, db: DB = Depends(get_db)):
+    return OtpStartOut(
+        **issue_otp(db, whatsapp.identity(body.phone), OtpPurpose.login, ip=_caller(request))
+    )
+
+
+@router.post("/whatsapp/verify", response_model=WhatsAppVerifiedOut, summary="Check the code")
+def whatsapp_verify(body: WhatsAppVerifyIn, db: DB = Depends(get_db)):
+    address = whatsapp.identity(body.phone)
+    check_otp(db, address, body.code, OtpPurpose.login)
+    user = _by_whatsapp(db, body.phone)
+    if user:
+        if not user.is_active:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "This account has been disabled.")
+        return WhatsAppVerifiedOut(session=_issue_session(db, user, device="whatsapp"))
+    # An account where this number was only typed is never opened: anyone can type a number.
+    local = whatsapp.display(body.phone)
+    typed = [local, body.phone, f"+{body.phone}", f"0{local}"]
+    return WhatsAppVerifiedOut(
+        signup_token=create_signup_token(address),
+        email_account=bool(db.users.find_one({"phone": {"$in": typed}})),
+    )
+
+
 @router.post("/whatsapp/signup/start", response_model=OtpStartOut, summary="Send a WhatsApp code")
 def whatsapp_signup_start(body: WhatsAppIn, request: Request, db: DB = Depends(get_db)):
     if _by_whatsapp(db, body.phone):

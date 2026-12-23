@@ -138,6 +138,15 @@ class TokenOut(BaseModel):
     user: UserOut
 
 
+class WhatsAppVerifiedOut(BaseModel):
+    """A session for a number we know, or a token to finish signing up with a new one."""
+
+    session: TokenOut | None = None
+    signup_token: str | None = None
+    # Someone typed this number on an account that signs in by email. It may be the same person.
+    email_account: bool = False
+
+
 class ProfileUpdateIn(BaseModel):
     full_name: str | None = Field(default=None, max_length=120)
     phone: str | None = Field(default=None, max_length=20)

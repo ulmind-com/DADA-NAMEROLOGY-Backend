@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from app.core.config import settings
+from app.db.mongo import get_client
 from app.services import otp, whatsapp
 
 A = "/api/v1/auth"
@@ -57,6 +58,47 @@ def test_signup_login_and_reset(client):
     assert client.post(
         f"{A}/whatsapp/login", json={**body, "password": "Newer12345"}
     ).status_code == 200
+
+
+def _code_login(client, number):
+    code = client.post(f"{A}/whatsapp/start", json={"phone": number}).json()["dev_otp"]
+    return client.post(f"{A}/whatsapp/verify", json={"phone": number, "code": code})
+
+
+def test_code_alone_signs_in_a_known_number(client):
+    signup(client, "9531100020")
+    got = _code_login(client, "+91 95311 00020").json()
+    assert got["session"]["user"]["whatsapp"] == "919531100020" and got["signup_token"] is None
+    me = client.get(
+        f"{A}/me", headers={"Authorization": f"Bearer {got['session']['access_token']}"}
+    )
+    assert me.status_code == 200
+
+
+def test_code_for_a_new_number_leads_to_signup(client):
+    got = _code_login(client, "9531100021").json()
+    assert got["session"] is None and got["email_account"] is False
+    done = client.post(f"{A}/signup/complete", json={
+        "signup_token": got["signup_token"], "full_name": "New Wa", "password": PW,
+    })
+    assert done.status_code == 200
+    assert _code_login(client, "9531100021").json()["session"]
+
+
+def test_code_login_refuses_wrong_codes_and_disabled_accounts(client):
+    signup(client, "9531100022")
+    client.post(f"{A}/whatsapp/start", json={"phone": "9531100022"})
+    bad = client.post(f"{A}/whatsapp/verify", json={"phone": "9531100022", "code": "0000"})
+    assert bad.status_code == 400
+    signup(client, "9531100023")
+    users = get_client()[settings.MONGODB_DB].users
+    users.update_one({"whatsapp": "919531100023"}, {"$set": {"is_active": False}})
+    assert _code_login(client, "9531100023").status_code == 403
+
+
+def test_code_login_never_opens_an_account_that_only_typed_the_number(client, user_headers):
+    got = _code_login(client, "9531199355").json()
+    assert got["session"] is None and got["email_account"] is True
 
 
 def test_reset_does_not_reveal_unknown_numbers(client):
