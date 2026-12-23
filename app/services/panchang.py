@@ -20,7 +20,7 @@ import math
 import re
 import threading
 import time as time_mod
-from collections import defaultdict
+from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from functools import lru_cache
@@ -100,6 +100,33 @@ def find_city(city_id: str) -> dict | None:
 
 
 # ---------------------------------------------------------------- upstream
+# The provider refuses more than 10 calls in 3 seconds, and one new day takes 4. Calls over the
+# limit wait their turn here instead of failing in front of a user.
+RATE_CALLS, RATE_SECONDS = 9, 3.2
+_sent: deque[float] = deque()
+_sent_lock = threading.Lock()
+
+
+def _take_turn() -> None:
+    while True:
+        with _sent_lock:
+            now = time_mod.monotonic()
+            while _sent and now - _sent[0] >= RATE_SECONDS:
+                _sent.popleft()
+            if len(_sent) < RATE_CALLS:
+                _sent.append(now)
+                return
+            wait = RATE_SECONDS - (now - _sent[0])
+        time_mod.sleep(wait + 0.01)
+
+
+def _retry_after(res: httpx.Response) -> float:
+    try:
+        return min(float(res.headers["retry-after"]), 5.0) + 0.2
+    except (KeyError, ValueError):
+        return 1.5
+
+
 def _call(endpoint: str, at: datetime, lat: float, lng: float) -> dict:
     local = at.astimezone(IST)
     body = {
@@ -110,9 +137,12 @@ def _call(endpoint: str, at: datetime, lat: float, lng: float) -> dict:
     path = endpoint if "/" in endpoint else f"panchang/{endpoint}"
     url = f"{settings.NAVAMSHA_BASE_URL}/{path}"
     error = "no response"
-    for attempt in range(3):
+    pause = 0.0
+    for attempt in range(4):
         if attempt:
-            time_mod.sleep(0.6 * 2 ** (attempt - 1))
+            time_mod.sleep(pause)
+        pause = 0.6 * 2 ** attempt
+        _take_turn()
         try:
             res = httpx.post(
                 url, json=body, headers={"X-API-Key": settings.NAVAMSHA_API_KEY}, timeout=8.0
@@ -126,6 +156,8 @@ def _call(endpoint: str, at: datetime, lat: float, lng: float) -> dict:
             except (ValueError, KeyError) as exc:
                 raise PanchangUnavailable(f"{endpoint}: unreadable response") from exc
         error = f"HTTP {res.status_code}"
+        if res.status_code == 429:
+            pause = _retry_after(res)
         if res.status_code != 429 and res.status_code < 500:
             break
     log.warning("Navamsha %s failed: %s", endpoint, error)

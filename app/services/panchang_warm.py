@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 
 from pymongo.errors import DuplicateKeyError
@@ -32,7 +33,9 @@ ALWAYS = 5            # the first cities of our list, ready even if nobody opene
 PLACE_CALLS, DAY_CALLS = 4, 19
 MONTH_CALLS = 4000
 EVERY = 3600
+PAUSE = 3.0           # between pieces, so that people opening a day always find room in the rate limit
 LEASE = timedelta(minutes=20)
+_wake = threading.Event()
 
 
 def live() -> bool:
@@ -45,12 +48,8 @@ def note_place(db: DB, city: dict) -> None:
     done = db.raw["panchang_places"].update_one(
         {"_id": city["id"]}, {"$set": {"seen": datetime.now(UTC)}, "$inc": {"opens": 1}}, upsert=True
     )
-    if done.upserted_id is None or not live():
-        return
-    try:
-        _fill_days(db, [city])
-    except svc.PanchangUnavailable:
-        log.warning("Could not get a new place ready; the hourly check will finish it")
+    if done.upserted_id is not None:
+        _wake.set()
 
 
 def _afford(db: DB, calls: int) -> bool:
@@ -96,6 +95,7 @@ def _fill_days(db: DB, where: list[dict], stop: threading.Event | None = None) -
                 return added
             svc.day_stars(db, day)
             added += 1
+            time.sleep(PAUSE)
         for key, city in keys.items():
             if stop and stop.is_set():
                 return added
@@ -104,13 +104,14 @@ def _fill_days(db: DB, where: list[dict], stop: threading.Event | None = None) -
                     return added
                 svc.day_panchang(db, city, day)
                 added += 1
+                time.sleep(PAUSE)
     return added
 
 
-def fill(db: DB, stop: threading.Event | None = None) -> int:
-    """Top up every place we keep ready. Returns how many pieces were added."""
+def fill(db: DB, stop: threading.Event | None = None) -> int | None:
+    """Top up every place we keep ready. Returns how many pieces were added, None if another server is at it."""
     if not _claim(db):
-        return 0
+        return None
     added = 0
     try:
         today = svc.today_ist()
@@ -131,11 +132,14 @@ def start(db: DB) -> threading.Event:
 
     def loop() -> None:
         while not stop.is_set():
+            _wake.clear()
+            added = None
             try:
-                fill(db, stop)
+                added = fill(db, stop)
             except Exception:
                 log.exception("Panchang fill failed")
-            stop.wait(EVERY)
+            # A new place wakes this up straight away.
+            _wake.wait(300 if added is None else EVERY)
 
     threading.Thread(target=loop, name="panchang-warm", daemon=True).start()
     return stop

@@ -14,6 +14,7 @@ def test_fill_stores_two_weeks_once_then_only_the_new_day(client, upstream, monk
         db.raw[name].delete_many({})
     warm.note_place(db, svc.find_city("24.0,87.6"))
     monkeypatch.setattr(warm, "ALWAYS", 1)
+    monkeypatch.setattr(warm, "PAUSE", 0)
     monkeypatch.setattr(svc, "month_calendar", lambda *_: None)
     monkeypatch.setattr(svc, "_moon_signs", lambda _: [])       # not part of the fake provider
     monkeypatch.setattr(svc, "_bala", lambda *_: [])
@@ -43,18 +44,24 @@ def _fresh(monkeypatch) -> DB:
         db.raw[name].delete_many({})
     monkeypatch.setattr(svc, "_moon_signs", lambda _: [])
     monkeypatch.setattr(svc, "_bala", lambda *_: [])
-    monkeypatch.setattr(warm, "live", lambda: True)
+    monkeypatch.setattr(warm, "PAUSE", 0)
+    warm._wake.clear()
     return db
 
 
 def test_a_new_place_is_ready_for_two_weeks_as_soon_as_it_is_opened(client, upstream, monkeypatch):  # noqa: F811
     db, place = _fresh(monkeypatch), svc.find_city("24.0,87.6")
+    monkeypatch.setattr(warm, "ALWAYS", 0)
+    monkeypatch.setattr(svc, "month_calendar", lambda *_: None)
     warm.note_place(db, place)
+    assert warm._wake.is_set()                     # the filler starts now, not at the next hour
+    warm.fill(db)
+    warm._wake.clear()
     upstream.clear()
     for n in range(warm.DAYS):
         svc.day_panchang(db, place, svc.today_ist() + timedelta(days=n))
     warm.note_place(db, place)
-    assert upstream == []
+    assert upstream == [] and not warm._wake.is_set()
 
 
 def test_a_place_nobody_reopens_is_still_kept_ready(client, monkeypatch):
@@ -67,5 +74,26 @@ def test_a_place_nobody_reopens_is_still_kept_ready(client, monkeypatch):
 def test_work_ahead_of_time_stops_at_the_monthly_limit(client, upstream, monkeypatch):  # noqa: F811
     db = _fresh(monkeypatch)
     monkeypatch.setattr(warm, "MONTH_CALLS", 0)
-    warm.note_place(db, svc.find_city("24.0,87.6"))
+    assert warm._fill_days(db, [svc.find_city("24.0,87.6")]) == 0
     assert upstream == []
+
+
+def test_calls_over_the_rate_limit_wait_and_a_refusal_is_retried(monkeypatch):
+    clock, sent, refuse = [100.0], [], [True]
+    monkeypatch.setattr(svc.time_mod, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(svc.time_mod, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    svc._sent.clear()
+
+    def post(*_, **__):
+        sent.append(clock[0])
+        if refuse[0]:
+            refuse[0] = False
+            return svc.httpx.Response(429, headers={"retry-after": "2"}, json={})
+        return svc.httpx.Response(200, json={"output": {"ok": True}})
+
+    monkeypatch.setattr(svc.httpx, "post", post)
+    for _ in range(25):
+        assert svc._call("hora", svc.datetime.now(svc.IST), 22.0, 88.0) == {"ok": True}
+    assert len(sent) == 26 and sent[1] - sent[0] >= 2
+    assert all(b - a > 3 for a, b in zip(sent, sent[9:], strict=False))
+    svc._sent.clear()
