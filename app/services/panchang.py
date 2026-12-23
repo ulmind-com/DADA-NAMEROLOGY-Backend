@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import re
 import threading
 import time as time_mod
 from collections import defaultdict
@@ -79,8 +80,23 @@ def cities() -> list[dict]:
     return json.loads((Path(__file__).parent / "cities.json").read_text(encoding="utf-8"))
 
 
+GRID = 0.2
+
+
+def grid_id(lat: float, lng: float) -> str:
+    return f"{round(lat / GRID) * GRID:.1f},{round(lng / GRID) * GRID:.1f}"
+
+
 def find_city(city_id: str) -> dict | None:
-    return next((c for c in cities() if c["id"] == city_id), None)
+    """A known city, or any point of the grid that other places in India are rounded to."""
+    if known := next((c for c in cities() if c["id"] == city_id), None):
+        return known
+    if not re.fullmatch(r"\d{1,2}\.\d,\d{2}\.\d", city_id):
+        return None
+    lat, lng = map(float, city_id.split(","))
+    if not (6 <= lat <= 37.6 and 68 <= lng <= 97.6) or grid_id(lat, lng) != city_id:
+        return None
+    return {"id": city_id, "name": "", "state": "", "lat": lat, "lng": lng}
 
 
 # ---------------------------------------------------------------- upstream
