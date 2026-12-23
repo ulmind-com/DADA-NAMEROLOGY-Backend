@@ -28,6 +28,7 @@ def _otp_html(code: str, purpose: str, name: str = "") -> str:
         "login": "Your login code",
         "reset": "Reset your password",
         "email_change": "Confirm your new email",
+        "link": "Confirm your email",
     }.get(purpose, "Your verification code")
     greeting = f"Namaste {name}," if name else "Namaste,"
     boxes = "".join(

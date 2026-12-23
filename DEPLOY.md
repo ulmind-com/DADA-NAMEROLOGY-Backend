@@ -24,6 +24,7 @@ from the list you were given:
 | `RESEND_FROM` | `DADA'S NUMEROLOGY <noreply@yourdomain>` — the domain must be verified in Resend |
 | `CLOUDINARY_CLOUD_NAME` / `_API_KEY` / `_SECRET` | Cloudinary credentials |
 | `NAVAMSHA_API_KEY` | Panchang and shubh muhurat. Leave blank to hide them in the app |
+| `APITXT_AUTHKEY` / `APITXT_PROJECT_REF_ID` | WhatsApp sign-in codes (apitxt.com). Leave blank to hide WhatsApp in the app |
 | `GOOGLE_CLIENT_IDS_RAW` | Comma-separated OAuth client ids — leave blank until they exist |
 | `CORS_ORIGINS_RAW` | The admin panel's URL. Put `*` for now and tighten it in step 3 |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | The super-admin seeded on first boot |

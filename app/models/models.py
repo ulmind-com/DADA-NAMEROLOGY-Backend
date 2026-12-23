@@ -43,6 +43,7 @@ class OtpPurpose(enum.StrEnum):
     login = "login"
     reset = "reset"
     email_change = "email_change"
+    link = "link"          # adding a contact to an account that is already signed in
 
 
 class Doc(BaseModel):
@@ -58,6 +59,9 @@ class User(Doc):
     email: str
     full_name: str = ""
     phone: str | None = None
+    # Set only once a code sent to it was answered, so it can be signed in with.
+    # `phone` is whatever the user typed and proves nothing.
+    whatsapp: str | None = None
     hashed_password: str | None = None
 
     google_id: str | None = None
@@ -68,6 +72,8 @@ class User(Doc):
     birth_time: str | None = None
     birth_place: str | None = None
     gender: str | None = None
+    # Moon sign and nakshatra at birth, worked out from the above or picked by hand.
+    birth_star: dict[str, Any] | None = None
 
     role: Role = Role.user
     is_active: bool = True
@@ -80,10 +86,17 @@ class User(Doc):
     last_login_at: datetime | None = None
 
     @property
+    def handle(self) -> str:
+        """What to call this account in the admin panel: its email, or its number."""
+        return self.phone or "" if self.email.endswith("@whatsapp.invalid") else self.email
+
+    @property
     def provider(self) -> str:
         if self.google_id and self.hashed_password:
             return "google+password"
-        return "google" if self.google_id else "password"
+        if self.google_id:
+            return "google"
+        return "whatsapp" if self.whatsapp else "password"
 
 
 class OtpCode(Doc):
@@ -91,6 +104,7 @@ class OtpCode(Doc):
     code_hash: str
     purpose: OtpPurpose = OtpPurpose.signup
     attempts: int = 0
+    ip: str | None = None
     expires_at: datetime
     consumed_at: datetime | None = None
     created_at: datetime = Field(default_factory=utcnow)

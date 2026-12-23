@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 
 from app.core.config import settings
 from app.db.mongo import DB, get_db
+from app.services import whatsapp
 from app.services.settings_store import all_settings
 
 router = APIRouter(tags=["meta"])
@@ -30,6 +31,7 @@ def public_config(db: DB = Depends(get_db)):
         "announcement": s.get("announcement", {}).get("value", ""),
         "support_whatsapp": s.get("support_whatsapp", {}).get("value", ""),
         "panchang_enabled": bool(settings.NAVAMSHA_API_KEY),
+        "whatsapp_enabled": whatsapp.enabled() or settings.OTP_DEV_ECHO,
         "uploads_enabled": settings.cloudinary_enabled,
         "maintenance": {
             "enabled": bool(s.get("maintenance", {}).get("value", False)),

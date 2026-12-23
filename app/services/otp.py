@@ -9,9 +9,15 @@ from app.core.config import settings
 from app.core.security import generate_otp, hash_otp, verify_otp
 from app.db.mongo import DB, DESC
 from app.models import OtpCode, OtpPurpose
+from app.services import whatsapp
 from app.services.email import send_otp_email
 
 log = logging.getLogger("dada.otp")
+
+# WhatsApp codes allowed per hour. Indian mobile networks share addresses between
+# many people, so the per-address limit is generous.
+WHATSAPP_PER_NUMBER = 5
+WHATSAPP_PER_IP = 30
 
 
 def _now() -> datetime:
@@ -27,8 +33,26 @@ def _latest(db: DB, email: str, purpose: OtpPurpose) -> OtpCode | None:
     return rows[0] if rows else None
 
 
-def issue_otp(db: DB, email: str, purpose: OtpPurpose, name: str = "") -> dict:
+def _limit_whatsapp(db: DB, address: str, ip: str | None) -> None:
+    """Every WhatsApp code costs money, so one number or one caller cannot keep asking."""
+    since = _now() - timedelta(hours=1)
+    recent = {"created_at": {"$gte": since}}
+    too_many = db.otps.count({"email": address, **recent}) >= WHATSAPP_PER_NUMBER or (
+        ip and db.otps.count({"ip": ip, **recent}) >= WHATSAPP_PER_IP
+    )
+    if too_many:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Too many codes were requested. Please try again in an hour, or use your email.",
+        )
+
+
+def issue_otp(
+    db: DB, email: str, purpose: OtpPurpose, name: str = "", ip: str | None = None
+) -> dict:
+    """Send a code to an email, or to WhatsApp when given a number's internal address."""
     email = email.lower().strip()
+    by_whatsapp = whatsapp.is_identity(email)
 
     latest = _latest(db, email, purpose)
     if latest:
@@ -39,6 +63,8 @@ def issue_otp(db: DB, email: str, purpose: OtpPurpose, name: str = "") -> dict:
                 detail=f"Please wait {int(settings.OTP_RESEND_SECONDS - age)}s before requesting a new code.",
             )
         db.otps.update(latest.id, {"consumed_at": _now()})
+    if by_whatsapp:
+        _limit_whatsapp(db, email, ip)
 
     code = generate_otp()
     row_id = db.otps.insert(
@@ -46,11 +72,22 @@ def issue_otp(db: DB, email: str, purpose: OtpPurpose, name: str = "") -> dict:
             email=email,
             code_hash=hash_otp(code),
             purpose=purpose,
+            ip=ip,
             expires_at=_now() + timedelta(minutes=settings.OTP_TTL_MINUTES),
         )
     ).id
 
-    delivered = send_otp_email(email, code, purpose.value, name)
+    if by_whatsapp:
+        try:
+            whatsapp.send_code(whatsapp.number_of(email), code)
+            delivered = True
+        except whatsapp.WhatsAppError as exc:
+            delivered = False
+            if not settings.OTP_DEV_ECHO:
+                db.otps.update(row_id, {"consumed_at": _now()})
+                raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from None
+    else:
+        delivered = send_otp_email(email, code, purpose.value, name)
 
     if not delivered and not settings.OTP_DEV_ECHO:
         # Nothing was emailed and the code is not echoed back, so the user would be
@@ -67,7 +104,7 @@ def issue_otp(db: DB, email: str, purpose: OtpPurpose, name: str = "") -> dict:
         )
 
     out = {
-        "email": email,
+        "email": whatsapp.public_email(email),
         "expires_in": settings.OTP_TTL_MINUTES * 60,
         "resend_in": settings.OTP_RESEND_SECONDS,
         "delivered": delivered,

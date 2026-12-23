@@ -134,3 +134,112 @@ def test_guards(client, user_headers, upstream):
     ids = [c["id"] for c in client.get(f"{B}/panchang/cities").json()["items"]]
     assert "kolkata" in ids and len(ids) == len(set(ids))
     assert client.get(f"{B}/config").json()["panchang_enabled"] is True
+
+
+# ---------------------------------------------------- moon calendar and stars
+@pytest.fixture
+def sky(monkeypatch):
+    """A moon moving 13.2 degrees a day, with tithis 23h37m long."""
+    size = timedelta(hours=23, minutes=37)
+    calls = []
+
+    def fake(endpoint, at, lat, lng):
+        calls.append(endpoint)
+        lng_moon = ((at - EPOCH).total_seconds() / 86400 * 13.2) % 360
+        sign = svc.RASHIS[int(lng_moon // 30)]
+        if endpoint in svc.LIMBS:
+            n = (at - EPOCH) // size
+            name = svc.NAKSHATRAS[n % 27] if endpoint == "nakshatra" else f"t{n % 30 + 1}"
+            return {endpoint: {"number": n % 30 + 1, "name": name, "paksha": "Shukla"},
+                    "ends_at": {"utc_datetime": _z(EPOCH + size * (n + 1))}}
+        if endpoint == "chandra-bala":
+            return {"transit_moon": {"longitude": lng_moon, "sign": sign},
+                    "results_by_birth_moon_sign": {
+                        r: {"position": 1, "name": sign, "quality": "favorable"}
+                        for r in svc.RASHIS}}
+        if endpoint == "tara-bala":
+            return {"results_by_birth_nakshatra": {
+                n: {"tara_name": "Sampat", "tara_number": 2, "quality": "favorable"}
+                for n in svc.NAKSHATRAS}}
+        if endpoint == "disha-shool":
+            return {"weekday": {"name": "Friday", "lord": "Venus"},
+                    "inauspicious_direction": "West"}
+        if endpoint == "ritu":
+            return {"ritu": "Hemanta", "season": "Pre-winter"}
+        if endpoint == "solstice":
+            return {"ayana": "Uttarayana"}
+        if endpoint == "astrology/birth-details":
+            return {"nakshatra": {"name": "Revati", "pada": 3, "lord": {"name": "Mercury"}},
+                    "chandra_rasi": {"name": "Pisces", "lord": {"name": "Jupiter"}},
+                    "soorya_rasi": {"name": "Cancer"},
+                    "additional_info": {"ganam": "Deva", "animal_sign": "Elephant",
+                                        "nadi": "Antya"}}
+        raise AssertionError(endpoint)
+
+    monkeypatch.setattr(svc, "_call", fake)
+    return calls
+
+
+@pytest.fixture
+def clean_cache(client):
+    from app.core.config import settings
+    from app.db.mongo import get_client
+    get_client()[settings.MONGODB_DB]["panchang_cache"].delete_many({})
+
+
+def test_calendar_has_every_day_and_no_gaps(client, user_headers, sky, clean_cache):
+    month = f"{svc.today_ist():%Y-%m}"
+    url = f"{B}/panchang/calendar?month={month}&city=mumbai"
+    got = client.get(url, headers=user_headers).json()
+    assert [int(d["date"][-2:]) for d in got["days"]] == list(range(1, len(got["days"]) + 1))
+    assert {m["kind"] for m in got["marks"]} <= {"ekadashi", "purnima", "amavasya"}
+    assert got["marks"]
+    before = len(sky)
+    client.get(url.replace("mumbai", "delhi"), headers=user_headers)
+    assert len(sky) == before       # tithis are the same everywhere, so nothing is re-bought
+
+
+def test_calendar_month_is_bounded(client, user_headers, sky):
+    for month in ("2019-01", "2099-01"):
+        assert client.get(
+            f"{B}/panchang/calendar?month={month}", headers=user_headers
+        ).status_code == 400
+    assert client.get(
+        f"{B}/panchang/calendar?month=2026-13", headers=user_headers
+    ).status_code == 422
+
+
+def test_moon_sign_change_is_exact(sky):
+    turns = 0
+    for i in range(6):
+        for s in svc._moon_signs((EPOCH + timedelta(days=10 + i)).date()):
+            if s["end"]:
+                turns += 1
+                deg = (svc._utc(s["end"]) - EPOCH).total_seconds() / 86400 * 13.2 % 30
+                assert min(deg, 30 - deg) < 0.01
+    assert turns >= 2
+
+
+def test_stars_cover_every_sign_and_nakshatra(client, user_headers, sky, clean_cache):
+    got = client.get(f"{B}/panchang/stars?date={svc.today_ist()}", headers=user_headers).json()
+    assert all([b["for"] for b in s["bala"]] == list(svc.RASHIS) for s in got["signs"])
+    assert all([b["for"] for b in n["bala"]] == list(svc.NAKSHATRAS) for n in got["nakshatras"])
+
+
+def test_birth_star_is_saved_without_overwriting_the_profile(client, user_headers, sky):
+    me = client.post(
+        f"{B}/panchang/my-star", headers=user_headers,
+        json={"dob": "1990-01-01", "time": "10:30", "city": "kolkata"},
+    ).json()
+    assert me["birth_star"]["nakshatra"] == "Revati" and me["birth_star"]["rashi"] == "Pisces"
+    assert me["dob"] == "1995-08-15"          # was already set
+    assert me["birth_time"] == "10:30" and me["birth_place"] == "Kolkata"
+
+
+def test_a_picked_sign_drops_a_nakshatra_that_cannot_match():
+    star = {"rashi": "Pisces", "nakshatra": "Revati"}
+    assert svc.picked_star(star, "Aries", None)["nakshatra"] is None
+    assert svc.picked_star(star, None, "Uttara Bhadrapada")["rashi"] == "Pisces"
+    # Krittika runs across Aries and Taurus
+    for r in ("Aries", "Taurus"):
+        assert svc.picked_star({"rashi": r}, None, "Krittika")["rashi"] == r

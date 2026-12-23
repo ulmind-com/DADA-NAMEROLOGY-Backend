@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import threading
 import time as time_mod
 from collections import defaultdict
@@ -38,6 +39,18 @@ CACHE_VERSION = "v1"
 # How far the app may browse. Bounded so a script cannot drain the monthly credits.
 DAYS_BACK = 7
 DAYS_AHEAD = 60
+
+# Tithis people look for on a calendar.
+MARKED = {11: "ekadashi", 15: "purnima", 26: "ekadashi", 30: "amavasya"}
+
+RASHIS = ("Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio",
+          "Sagittarius", "Capricorn", "Aquarius", "Pisces")
+NAKSHATRAS = (
+    "Ashwini", "Bharani", "Krittika", "Rohini", "Mrigashira", "Ardra", "Punarvasu", "Pushya",
+    "Ashlesha", "Magha", "Purva Phalguni", "Uttara Phalguni", "Hasta", "Chitra", "Swati",
+    "Vishakha", "Anuradha", "Jyeshtha", "Mula", "Purva Ashadha", "Uttara Ashadha", "Shravana",
+    "Dhanishta", "Shatabhisha", "Purva Bhadrapada", "Uttara Bhadrapada", "Revati",
+)
 
 LIMBS = ("tithi", "nakshatra", "yoga", "karana")
 
@@ -78,7 +91,8 @@ def _call(endpoint: str, at: datetime, lat: float, lng: float) -> dict:
         "hours": local.hour, "minutes": local.minute, "seconds": local.second,
         "latitude": lat, "longitude": lng, "timezone": TZ_HOURS,
     }
-    url = f"{settings.NAVAMSHA_BASE_URL}/panchang/{endpoint}"
+    path = endpoint if "/" in endpoint else f"panchang/{endpoint}"
+    url = f"{settings.NAVAMSHA_BASE_URL}/{path}"
     error = "no response"
     for attempt in range(3):
         if attempt:
@@ -133,12 +147,12 @@ def _cached(db: DB, key: str, build) -> dict:
 
 
 # ------------------------------------------------------- per-date timeline
-def _limb_timeline(kind: str, start: datetime, end: datetime) -> list[dict]:
+def _limb_timeline(kind: str, start: datetime, end: datetime, most: int = 8) -> list[dict]:
     """Every tithi (or nakshatra...) that touches the span, with its end time."""
     ref = cities()[0]          # any place works: these instants are global
     out: list[dict] = []
     at = start
-    for _ in range(8):
+    for _ in range(most):
         raw = _call(kind, at, ref["lat"], ref["lng"])
         item, ends = raw[kind], _utc(raw["ends_at"]["utc_datetime"])
         if ends <= at:
@@ -182,6 +196,158 @@ def _build_date(day: date) -> dict:
             "ritu": {"name": ritu["ritu"], "season": ritu["season"]},
             "ayana": facts["solstice"].result()["ayana"],
         }
+
+
+# ---------------------------------------------------------- moon calendar
+def _build_month(first: date) -> list[dict]:
+    """Every tithi that touches the month, in order, with exact start and end."""
+    after = (first + timedelta(days=32)).replace(day=1)
+    start = datetime.combine(first, time(0, 0), IST)
+    end = datetime.combine(after, time(8, 0), IST)
+    cuts = [start + (end - start) * i / 4 for i in range(5)]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        parts = pool.map(
+            lambda span: _limb_timeline("tithi", *span, most=14), zip(cuts, cuts[1:], strict=False)
+        )
+        rows = {t["end"][:16]: t for part in parts for t in part}   # the joins repeat one tithi
+    ordered = [rows[k] for k in sorted(rows)]
+    for before, this in zip(ordered, ordered[1:], strict=False):
+        this["start"] = before["end"]
+    if any(b["number"] != a["number"] % 30 + 1 for a, b in zip(ordered, ordered[1:], strict=False)):
+        raise PanchangUnavailable("tithi calendar has a gap")
+    return ordered
+
+
+def sunrise_estimate(day: date, lat: float, lng: float) -> datetime:
+    """Sunrise to about a minute of the provider's (sun's centre on the horizon), used only to pick a day's tithi.
+
+    Asking the provider for 31 sunrises to label one month would waste credits.
+    """
+    n = 2 * math.pi * (day.timetuple().tm_yday - 1 + 0.25) / 365
+    eq = 229.18 * (0.000075 + 0.001868 * math.cos(n) - 0.032077 * math.sin(n)
+                   - 0.014615 * math.cos(2 * n) - 0.040849 * math.sin(2 * n))
+    dec = (0.006918 - 0.399912 * math.cos(n) + 0.070257 * math.sin(n)
+           - 0.006758 * math.cos(2 * n) + 0.000907 * math.sin(2 * n)
+           - 0.002697 * math.cos(3 * n) + 0.00148 * math.sin(3 * n))
+    phi = math.radians(lat)
+    cos_h = math.cos(math.radians(90)) / (math.cos(phi) * math.cos(dec))
+    hour = math.degrees(math.acos(cos_h - math.tan(phi) * math.tan(dec)))
+    return datetime.combine(day, time(0, 0), UTC) + timedelta(minutes=720 - 4 * (lng + hour) - eq)
+
+
+def month_calendar(db: DB, city: dict, first: date) -> dict:
+    """Each day carries the tithi at its sunrise, which is how a panchang day is named."""
+    tithis = _cached(db, f"month:{first:%Y-%m}", lambda: _build_month(first))
+    days, day = [], first
+    while day.month == first.month:
+        at = _iso(sunrise_estimate(day, city["lat"], city["lng"]))
+        now = next(t for t in tithis if (t["start"] is None or t["start"] <= at) and at < t["end"])
+        days.append({"date": day.isoformat(),
+                     "tithi": {k: now.get(k) for k in ("number", "name", "paksha")}})
+        day += timedelta(days=1)
+    last = _iso(datetime.combine(day, time(0, 0), IST))
+    marks = [
+        {**{k: t[k] for k in ("number", "name", "paksha", "start", "end")},
+         "kind": MARKED[t["number"]]}
+        for t in tithis
+        if t["number"] in MARKED and t["start"] and t["start"] < last
+    ]
+    return {"month": f"{first:%Y-%m}", "days": days, "marks": marks}
+
+
+# ----------------------------------------------------------- moon and you
+def _moon_signs(day: date) -> list[dict]:
+    """The sign the moon is in, and the moment it crosses into the next one."""
+    start = datetime.combine(day, time(4, 0), IST)
+    end = datetime.combine(day + timedelta(days=1), time(7, 45), IST)
+    ref = cities()[0]
+
+    def moon(at: datetime) -> dict:
+        return _call("chandra-bala", at, ref["lat"], ref["lng"])["transit_moon"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a, b = pool.map(moon, (start, end))
+    if a["sign"] == b["sign"]:
+        return [{"name": a["sign"], "start": None, "end": None}]
+    # The moon moves almost evenly, so one correction lands within a few seconds.
+    ahead = lambda lng: (lng - a["longitude"]) % 360   # noqa: E731
+    edge = 30 - a["longitude"] % 30
+    speed = ahead(b["longitude"]) / (end - start).total_seconds()
+    guess = start + timedelta(seconds=edge / speed)
+    guess += timedelta(seconds=(edge - ahead(moon(guess)["longitude"])) / speed)
+    turn = _iso(guess)
+    return [{"name": a["sign"], "start": None, "end": turn},
+            {"name": b["sign"], "start": turn, "end": None}]
+
+
+def _middle(span: dict, day: date) -> datetime:
+    """An instant safely inside the span, for asking about it."""
+    lo = _utc(span["start"]) if span["start"] else datetime.combine(day, time(4, 0), IST)
+    hi = (_utc(span["end"]) if span["end"]
+          else datetime.combine(day + timedelta(days=1), time(7, 45), IST))
+    return lo + (hi - lo) / 2
+
+
+def _bala(db: DB, endpoint: str, span: dict, day: date) -> list[dict]:
+    """Depends only on where the moon is, so 12 + 27 answers cover every day forever."""
+    def build() -> list[dict]:
+        ref = cities()[0]
+        raw = _call(endpoint, _middle(span, day), ref["lat"], ref["lng"])
+        if endpoint == "tara-bala":
+            return [{"for": k, "name": v["tara_name"], "count": v["tara_number"],
+                     "quality": v["quality"]}
+                    for k, v in raw["results_by_birth_nakshatra"].items()]
+        return [{"for": k, "name": v["name"], "count": v["position"], "quality": v["quality"]}
+                for k, v in raw["results_by_birth_moon_sign"].items()]
+
+    return _cached(db, f"{endpoint}:{span['name']}", build)
+
+
+def day_stars(db: DB, day: date) -> dict:
+    shared = _cached(db, f"date:{day}", lambda: _build_date(day))
+    signs = _cached(db, f"signs:{day}", lambda: _moon_signs(day))
+    nakshatras = shared["limbs"]["nakshatra"]
+    return {
+        "date": day.isoformat(),
+        "signs": [{**s, "bala": _bala(db, "chandra-bala", s, day)} for s in signs],
+        "nakshatras": [
+            {**{k: n[k] for k in ("name", "start", "end")}, "bala": _bala(db, "tara-bala", n, day)}
+            for n in nakshatras
+        ],
+    }
+
+
+def birth_star(db: DB, born: datetime, city: dict) -> dict:
+    key = f"birth:{born:%Y-%m-%dT%H:%M}:{city['id']}"
+    raw = _cached(
+        db, key, lambda: _call("astrology/birth-details", born, city["lat"], city["lng"])
+    )
+    more = raw["additional_info"]
+    return {
+        "nakshatra": raw["nakshatra"]["name"],
+        "pada": raw["nakshatra"]["pada"],
+        "nakshatra_lord": raw["nakshatra"]["lord"]["name"],
+        "rashi": raw["chandra_rasi"]["name"],
+        "rashi_lord": raw["chandra_rasi"]["lord"]["name"],
+        "sun_rashi": raw["soorya_rasi"]["name"],
+        "gana": more["ganam"], "yoni": more["animal_sign"], "nadi": more["nadi"],
+        "picked": False,
+    }
+
+
+def picked_star(current: dict | None, rashi: str | None, nakshatra: str | None) -> dict:
+    """Someone who knows their sign can just say so. Each sign holds 9 of the 108 padas,
+    so a new choice that cannot go with the old one replaces it."""
+    keep = {k: (current or {}).get(k) for k in ("rashi", "nakshatra")}
+    if rashi:
+        keep["rashi"] = rashi
+    if nakshatra:
+        keep["nakshatra"] = nakshatra
+    if keep["rashi"] and keep["nakshatra"]:
+        r, n = RASHIS.index(keep["rashi"]) * 9, NAKSHATRAS.index(keep["nakshatra"]) * 4
+        if n + 4 <= r or n >= r + 9:
+            keep["nakshatra" if rashi else "rashi"] = None
+    return {**keep, "picked": True}
 
 
 # ------------------------------------------------------- per-city schedule
@@ -321,5 +487,6 @@ def warm_date(db: DB, day: date) -> None:
     """Fetch the slow shared timeline ahead of time, so tomorrow opens instantly."""
     try:
         _cached(db, f"date:{day}", lambda: _build_date(day))
+        _cached(db, f"signs:{day}", lambda: _moon_signs(day))
     except PanchangUnavailable:
         pass          # the real request will retry and report it

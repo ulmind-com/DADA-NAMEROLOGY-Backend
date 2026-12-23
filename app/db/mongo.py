@@ -214,6 +214,12 @@ def ensure_indexes(db: DB) -> None:
         unique=True,
         partialFilterExpression={"google_id": {"$type": "string"}},
     )
+    _index(
+        db.users.col,
+        "whatsapp",
+        unique=True,
+        partialFilterExpression={"whatsapp": {"$type": "string"}},
+    )
     _index(db.users.col, [("created_at", DESC)])
     _index(db.users.col, "role")
 

@@ -38,6 +38,7 @@ os.environ["OTP_DEV_ECHO"] = "true"
 os.environ["SMTP_HOST"] = ""
 os.environ["SECRET_KEY"] = "test-secret-key-not-for-production"
 os.environ["NAVAMSHA_API_KEY"] = "test-key"   # upstream is faked, never called
+os.environ["APITXT_AUTHKEY"] = ""             # no WhatsApp message is ever sent from a test
 os.environ["CLOUDINARY_CLOUD_NAME"] = ""      # uploads stay disabled in tests
 os.environ["CLOUDINARY_CLOUD_API_KEY"] = ""
 os.environ["CLOUDINARY_CLOUD_SECRET"] = ""

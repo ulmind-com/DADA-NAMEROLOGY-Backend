@@ -4,13 +4,37 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from app.services import whatsapp
+
 
 class EmailIn(BaseModel):
     email: EmailStr
 
 
+class WhatsAppIn(BaseModel):
+    """Any way of writing the number; it is stored as country code + digits."""
+
+    phone: str = Field(max_length=24)
+
+    @field_validator("phone")
+    @classmethod
+    def number(cls, v: str) -> str:
+        number = whatsapp.normalise(v)
+        if not number:
+            raise ValueError("Enter a valid WhatsApp number.")
+        return number
+
+
+class WhatsAppVerifyIn(WhatsAppIn):
+    code: str = Field(min_length=4, max_length=8)
+
+
+class WhatsAppLoginIn(WhatsAppIn):
+    password: str
+
+
 class OtpStartOut(BaseModel):
-    email: str
+    email: str = ""
     expires_in: int
     resend_in: int
     delivered: bool
@@ -31,8 +55,10 @@ class SignupTokenOut(BaseModel):
 
 class SignupCompleteIn(BaseModel):
     signup_token: str
+    # Only for a WhatsApp signup that also adds an email: its own verified token.
+    email_token: str | None = None
     full_name: str = Field(min_length=2, max_length=120)
-    phone: str = Field(min_length=6, max_length=20)
+    phone: str | None = Field(default=None, min_length=6, max_length=20)
     password: str = Field(min_length=8, max_length=128)
     dob: date | None = None
     gender: str | None = None
@@ -46,7 +72,9 @@ class SignupCompleteIn(BaseModel):
 
     @field_validator("phone")
     @classmethod
-    def digits(cls, v: str) -> str:
+    def digits(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
         cleaned = "".join(ch for ch in v if ch.isdigit() or ch == "+")
         if len(cleaned.lstrip("+")) < 6:
             raise ValueError("Enter a valid phone number.")
@@ -76,11 +104,13 @@ class UserOut(BaseModel):
     email: str
     full_name: str
     phone: str | None = None
+    whatsapp: str | None = None
     avatar_url: str | None = None
     dob: date | None = None
     birth_time: str | None = None
     birth_place: str | None = None
     gender: str | None = None
+    birth_star: dict | None = None
     role: str
     is_premium: bool
     is_email_verified: bool
@@ -88,6 +118,11 @@ class UserOut(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def hide_internal(cls, v):
+        return whatsapp.public_email(v)
 
     @field_validator("role", mode="before")
     @classmethod

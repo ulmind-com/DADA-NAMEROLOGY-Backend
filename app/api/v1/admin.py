@@ -21,6 +21,7 @@ from app.services.email import send_email
 from app.services.pdf import build_report_pdf
 from app.services.settings_store import all_settings, set_setting
 from app.services.storage import destroy
+from app.services.whatsapp import public_email
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -106,7 +107,7 @@ def stats(db: DB = Depends(get_db), _: User = Depends(admin_user)):
     ]
 
     recent_users = [
-        {"id": u.id, "email": u.email, "full_name": u.full_name, "provider": u.provider,
+        {"id": u.id, "email": public_email(u.email), "full_name": u.full_name, "provider": u.provider,
          "is_premium": u.is_premium, "created_at": u.created_at}
         for u in db.users.find(sort=[("created_at", DESC)], limit=8)
     ]
@@ -115,7 +116,7 @@ def stats(db: DB = Depends(get_db), _: User = Depends(admin_user)):
     recent_reports = [
         {"id": r.id, "type": r.type.value, "title": r.title, "subtitle": r.subtitle,
          "score": r.score, "created_at": r.created_at,
-         "user_email": owners[r.user_id].email if r.user_id in owners else None}
+         "user_email": owners[r.user_id].handle if r.user_id in owners else None}
         for r in recent_rows
     ]
 
@@ -174,7 +175,7 @@ def list_users(
         "total": total, "page": page, "size": size, "pages": max(1, -(-total // size)),
         "items": [
             {
-                "id": u.id, "email": u.email, "full_name": u.full_name, "phone": u.phone,
+                "id": u.id, "email": public_email(u.email), "full_name": u.full_name, "phone": u.phone,
                 "role": u.role.value, "is_active": u.is_active, "is_premium": u.is_premium,
                 "is_email_verified": u.is_email_verified, "provider": u.provider,
                 "avatar_url": u.avatar_url, "dob": u.dob, "gender": u.gender,
@@ -194,7 +195,7 @@ def get_user(user_id: str, db: DB = Depends(get_db), _: User = Depends(admin_use
     reports = db.reports.find({"user_id": u.id}, sort=[("created_at", DESC)], limit=50)
     return {
         "user": {
-            "id": u.id, "email": u.email, "full_name": u.full_name, "phone": u.phone,
+            "id": u.id, "email": public_email(u.email), "full_name": u.full_name, "phone": u.phone,
             "role": u.role.value, "is_active": u.is_active, "is_premium": u.is_premium,
             "is_email_verified": u.is_email_verified, "provider": u.provider,
             "avatar_url": u.avatar_url, "dob": u.dob, "birth_time": u.birth_time,
@@ -226,7 +227,7 @@ def update_user(
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a super-admin can change roles.")
         data["role"] = Role(data["role"]).value
     db.users.update(u.id, data)
-    _audit(db, admin, "user.update", u.email, data)
+    _audit(db, admin, "user.update", u.handle, data)
     return {"ok": True}
 
 
@@ -242,7 +243,7 @@ def delete_user(user_id: str, db: DB = Depends(get_db), admin: User = Depends(su
     for r in db.reports.find({"user_id": u.id, "pdf_public_id": {"$ne": None}}):
         destroy(r.pdf_public_id, resource_type="raw")
     db.delete_user_cascade(u.id)
-    _audit(db, admin, "user.delete", u.email)
+    _audit(db, admin, "user.delete", u.handle)
 
 
 @router.post("/admins", status_code=status.HTTP_201_CREATED, summary="Create an admin account")
@@ -289,7 +290,7 @@ def admin_reports(
             {"id": r.id, "type": r.type.value, "tier": r.tier, "title": r.title,
              "subtitle": r.subtitle, "score": r.score, "created_at": r.created_at,
              "pdf_url": r.pdf_url,
-             "user_email": owners[r.user_id].email if r.user_id in owners else None,
+             "user_email": owners[r.user_id].handle if r.user_id in owners else None,
              "user_name": owners[r.user_id].full_name if r.user_id in owners else None}
             for r in rows
         ],
@@ -306,7 +307,7 @@ def admin_report(report_id: str, db: DB = Depends(get_db), _: User = Depends(adm
         "id": r.id, "type": r.type.value, "tier": r.tier, "title": r.title,
         "subtitle": r.subtitle, "score": r.score, "payload": r.payload, "result": r.result,
         "pdf_url": r.pdf_url, "created_at": r.created_at,
-        "user": {"id": owner.id, "email": owner.email, "full_name": owner.full_name} if owner else None,
+        "user": {"id": owner.id, "email": public_email(owner.email), "full_name": owner.full_name} if owner else None,
     }
 
 
@@ -428,6 +429,7 @@ def broadcast(
         f'<div style="color:#3A2A1E;font-size:14px;line-height:1.7">{body.body}</div>'
         "</div></div>"
     )
+    users = [u for u in users if public_email(u.email)]   # number-only accounts have no inbox
     sent = sum(1 for u in users if send_email(u.email, body.subject, html, body.body))
     _audit(db, admin, "broadcast", body.audience, {"recipients": len(users), "sent": sent})
     return {"recipients": len(users), "sent": sent}

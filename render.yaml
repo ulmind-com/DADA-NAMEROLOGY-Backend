@@ -58,6 +58,14 @@ services:
       - key: NAVAMSHA_API_KEY
         sync: false
 
+      # WhatsApp one-time codes; leave blank to hide WhatsApp sign-in in the app
+      - key: APITXT_AUTHKEY
+        sync: false
+      - key: APITXT_PROJECT_REF_ID
+        sync: false
+      - key: APITXT_TEMPLATE
+        value: otp_verification
+
       # "*" lets the admin panel, Expo web previews and any future client call the
       # API from a browser. Auth is bearer-token only - no cookies - so a hostile
       # page cannot ride an existing session the way it could with cookie auth.

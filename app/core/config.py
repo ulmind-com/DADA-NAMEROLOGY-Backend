@@ -80,6 +80,12 @@ class Settings(BaseSettings):
     NAVAMSHA_API_KEY: str = ""
     NAVAMSHA_BASE_URL: str = "https://api.navamsha.in/api/v1"
 
+    # --- WhatsApp one-time codes (apitxt.com). Blank hides WhatsApp sign-in in the app.
+    APITXT_AUTHKEY: str = ""
+    APITXT_PROJECT_REF_ID: str = ""
+    APITXT_TEMPLATE: str = "otp_verification"
+    APITXT_URL: str = "https://apitxt.com/api/sendWA"
+
     # --- bootstrap admin
     ADMIN_EMAIL: str = "admin@dadanumerology.com"
     ADMIN_PASSWORD: str = "Admin@12345"
