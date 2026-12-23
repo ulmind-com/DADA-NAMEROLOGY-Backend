@@ -54,6 +54,10 @@ services:
       - key: CLOUDINARY_FOLDER
         value: dada-numerology
 
+      # Panchang + shubh muhurat; leave blank to hide them in the app
+      - key: NAVAMSHA_API_KEY
+        sync: false
+
       # "*" lets the admin panel, Expo web previews and any future client call the
       # API from a browser. Auth is bearer-token only - no cookies - so a hostile
       # page cannot ride an existing session the way it could with cookie auth.

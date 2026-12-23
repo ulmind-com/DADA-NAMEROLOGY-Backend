@@ -29,6 +29,7 @@ def public_config(db: DB = Depends(get_db)):
         "premium_price_inr": s.get("premium_price_inr", {}).get("value", 499),
         "announcement": s.get("announcement", {}).get("value", ""),
         "support_whatsapp": s.get("support_whatsapp", {}).get("value", ""),
+        "panchang_enabled": bool(settings.NAVAMSHA_API_KEY),
         "uploads_enabled": settings.cloudinary_enabled,
         "maintenance": {
             "enabled": bool(s.get("maintenance", {}).get("value", False)),

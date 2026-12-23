@@ -76,6 +76,10 @@ class Settings(BaseSettings):
             and self.CLOUDINARY_CLOUD_SECRET
         )
 
+    # --- panchang + muhurat (Navamsha). Blank hides the feature in the app.
+    NAVAMSHA_API_KEY: str = ""
+    NAVAMSHA_BASE_URL: str = "https://api.navamsha.in/api/v1"
+
     # --- bootstrap admin
     ADMIN_EMAIL: str = "admin@dadanumerology.com"
     ADMIN_PASSWORD: str = "Admin@12345"

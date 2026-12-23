@@ -30,10 +30,14 @@ URI = (
 
 # Configure the app before anything imports settings.
 os.environ["MONGODB_URI"] = URI
-os.environ["MONGODB_DB"] = "dada_numerology_test"
+# Overridable so test files can run side by side without dropping each other's data.
+TEST_DB = os.environ.get("TEST_MONGODB_DB", "dada_numerology_test")
+assert "_test" in TEST_DB, "tests drop this database, so it must be a test one"
+os.environ["MONGODB_DB"] = TEST_DB
 os.environ["OTP_DEV_ECHO"] = "true"
 os.environ["SMTP_HOST"] = ""
 os.environ["SECRET_KEY"] = "test-secret-key-not-for-production"
+os.environ["NAVAMSHA_API_KEY"] = "test-key"   # upstream is faked, never called
 os.environ["CLOUDINARY_CLOUD_NAME"] = ""      # uploads stay disabled in tests
 os.environ["CLOUDINARY_CLOUD_API_KEY"] = ""
 os.environ["CLOUDINARY_CLOUD_SECRET"] = ""
@@ -48,10 +52,10 @@ B = "/api/v1"
 
 @pytest.fixture(scope="session")
 def client():
-    get_client().drop_database("dada_numerology_test")
+    get_client().drop_database(TEST_DB)
     with TestClient(app) as c:
         yield c
-    get_client().drop_database("dada_numerology_test")
+    get_client().drop_database(TEST_DB)
 
 
 @pytest.fixture(scope="session")
