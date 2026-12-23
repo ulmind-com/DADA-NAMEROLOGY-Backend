@@ -14,7 +14,7 @@ from app.db.mongo import DB, get_db
 from app.models import User
 from app.schemas.auth import UserOut
 from app.services import panchang as svc
-from app.services import places
+from app.services import panchang_warm, places
 
 router = APIRouter(prefix="/panchang", tags=["panchang"])
 
@@ -112,6 +112,7 @@ def day(
     place = _place(city, user, db)
     if on:
         _in_range(on)
+    background.add_task(panchang_warm.note_place, db, place["id"])
     with _provider():
         if on:
             return svc.day_panchang(db, place, on)

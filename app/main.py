@@ -29,6 +29,7 @@ log = logging.getLogger("dada")
 async def lifespan(app: FastAPI):
     from app.api.v1.admin import reload_rules
     from app.db.seed import seed
+    from app.services import panchang_warm
 
     db = DB(get_database())
     db.raw.client.admin.command("ping")      # fail fast if Mongo is unreachable
@@ -43,7 +44,12 @@ async def lifespan(app: FastAPI):
         settings.MONGODB_DB,
         "on" if settings.cloudinary_enabled else "off",
     )
+    # Only the live server spends provider calls ahead of time.
+    live = settings.ENV == "production" and settings.NAVAMSHA_API_KEY
+    warm = panchang_warm.start(db) if live else None
     yield
+    if warm:
+        warm.set()
     close_client()
 
 
