@@ -20,10 +20,12 @@ def web(client, monkeypatch):
 
     for name in ("places_cache", "places_used"):
         get_database()[name].delete_many({})
-    state = {"calls": [], "photon": []}
+    state = {"calls": [], "photon": [], "nominatim": []}
 
     def fake(url, params):
         state["calls"].append((url, dict(params)))
+        if "nominatim" in url:
+            return state["nominatim"]
         found = state["photon"]
         return {"features": found(dict(params)) if callable(found) else found}
 
@@ -93,7 +95,32 @@ def test_locate_outside_india_and_without_the_map(client, user_headers, web, mon
     monkeypatch.setattr(places, "_get", down)
     assert at(22.57, 88.36).json()["name"] == "Kolkata"
     assert at(23.9, 87.5).json()["name"] == "My location"
-    assert _pick(client, user_headers, "741235", "Kalyani").status_code == 503
+
+
+def test_a_pick_works_even_when_a_map_is_down(client, user_headers, web, monkeypatch):
+    fake = places._get
+
+    def photon_down(url, params):
+        if "photon" in url:
+            raise places.PlacesUnavailable
+        return fake(url, params)
+
+    def all_down(*_):
+        raise places.PlacesUnavailable
+
+    # Both maps refuse: an estimate, which is not remembered.
+    monkeypatch.setattr(places, "_get", all_down)
+    rough = _pick(client, user_headers, "721154", "Deulia").json()
+    assert rough["approx"] is True and svc.find_city(rough["id"])
+    assert _pick(client, user_headers, "713201", "Durgapur").json()["id"] == "durgapur"
+
+    # One map answers: the real spot, remembered from then on.
+    web["nominatim"] = [{"lat": "22.38", "lon": "87.74"}]
+    monkeypatch.setattr(places, "_get", photon_down)
+    exact = _pick(client, user_headers, "721154", "Deulia").json()
+    assert exact == {"id": "22.4,87.8", "name": "Deulia", "state": "West Bengal", "area": "721154"}
+    monkeypatch.setattr(places, "_get", all_down)
+    assert _pick(client, user_headers, "721154", "Deulia").json() == exact
 
 
 def test_every_grid_point_is_within_reach_of_its_place():

@@ -54,13 +54,7 @@ class PickIn(BaseModel):
 
 @router.post("/places", summary="Turn a suggestion into a place the panchang can be read for")
 def pick_place(body: PickIn, _: User = Depends(current_user), db: DB = Depends(get_db)):
-    try:
-        found = places.resolve(db, body.pin, body.name)
-    except places.PlacesUnavailable:
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            "Could not look up this place right now. Try again, or pick a city from the list.",
-        ) from None
+    found = places.resolve(db, body.pin, body.name)
     if not found:
         raise HTTPException(
             status.HTTP_404_NOT_FOUND, "Could not place this on the map. Try a town nearby."

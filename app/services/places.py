@@ -27,6 +27,7 @@ from app.services.panchang import cities, find_city, grid_id, today_ist
 log = logging.getLogger("dada.places")
 
 PHOTON = "https://photon.komoot.io"
+NOMINATIM = "https://nominatim.openstreetmap.org/search"
 AGENT = {"User-Agent": "numerology-app/1.0"}
 LAYERS = [("layer", x) for x in ("city", "district", "locality", "county")]
 SOUTH, NORTH, WEST, EAST = 6.0, 37.6, 68.0, 97.6
@@ -51,11 +52,11 @@ def place_id(lat: float, lng: float) -> str:
 
 def _get(url: str, params: list[tuple[str, str]]):
     error = ""
-    for attempt in range(3):
+    for attempt in range(2):
         if attempt:
-            time.sleep(0.5 * 2 ** (attempt - 1))
+            time.sleep(0.5)
         try:
-            res = httpx.get(url, params=params, headers=AGENT, timeout=8.0)
+            res = httpx.get(url, params=params, headers=AGENT, timeout=5.0)
             res.raise_for_status()
             return res.json()
         except (httpx.HTTPError, ValueError) as exc:
@@ -81,6 +82,24 @@ def _post_offices() -> str:
     scanning it takes a few milliseconds and a fraction of the memory of 100,000 objects."""
     raw = (Path(__file__).parent / "pincodes.txt.gz").read_bytes()
     return "\n" + gzip.decompress(raw).decode() + "\n"
+
+
+@lru_cache
+def _points() -> dict[str, tuple[float, float]]:
+    raw = gzip.decompress((Path(__file__).parent / "pincode_points.txt.gz").read_bytes()).decode()
+    rows = (line.split("\t") for line in raw.splitlines())
+    return {pin: (float(lat), float(lng)) for pin, lat, lng in rows}
+
+
+def _estimate(row: dict) -> str | None:
+    """Roughly where a place is, from our own files: usually within a minute of sunrise,
+    a few minutes at worst."""
+    for name in (row["name"], row["area"]):
+        for c in cities():
+            if c["name"].lower() == name.lower() and c["state"] == row["state"]:
+                return c["id"]
+    point = _points().get(row["pin"])
+    return place_id(*point) if point else None
 
 
 def _rows(pattern: str) -> list[dict]:
@@ -134,17 +153,34 @@ def resolve(db: DB, pin: str, name: str) -> dict | None:
     if not row:
         return None
 
-    def build() -> dict | None:
+    names = [f"{name}, {row['area']}, {row['state']}", f"{row['area']}, {row['state']}"]
+
+    def photon() -> dict | None:
         hits = [p for p in _photon("api", [("q", pin), ("limit", "5")])
                 if pin in (p.get("name"), p.get("postcode"))]
         hits.sort(key=lambda h: h.get("name") != pin)
-        for place in (f"{name}, {row['area']}", row["area"]):
-            hits = hits or _photon("api", [("q", f"{place}, {row['state']}"), ("limit", "3"),
-                                           *LAYERS])
+        for place in names:
+            hits = hits or _photon("api", [("q", place), ("limit", "3"), *LAYERS])
         return {"id": place_id(hits[0]["lat"], hits[0]["lng"])} if hits else None
 
-    spot = _cached(db, f"pin:{pin}", build)
-    return spot and {**spot, "name": row["name"], "state": row["state"], "area": pin}
+    def nominatim() -> dict | None:
+        for ask in (("postalcode", pin), ("q", names[0])):
+            for h in _get(NOMINATIM, [ask, ("countrycodes", "in"), ("format", "jsonv2"),
+                                      ("limit", "1")]):
+                return {"id": place_id(float(h["lat"]), float(h["lon"]))}
+        return None
+
+    # Both maps are free and sometimes refuse. A pick must still work, so estimate as a last
+    # resort, and leave that out of the cache so the maps are asked again next time.
+    out = {"name": row["name"], "state": row["state"], "area": pin}
+    for ask in (photon, nominatim):
+        try:
+            if spot := _cached(db, f"pin:{pin}", ask):
+                return {**out, "id": spot["id"]}
+        except PlacesUnavailable:
+            continue
+    where = _estimate(row)
+    return where and {**out, "id": where, "approx": True}
 
 
 def locate(db: DB, lat: float, lng: float) -> dict | None:
