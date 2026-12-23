@@ -136,7 +136,7 @@ class Report(Doc):
 class Rule(Doc):
     """Admin-editable override of a bundled numerology rule."""
 
-    kind: str                              # compound_meanings | root_profiles | pair_meanings
+    kind: str                              # a rule set the admin can edit, e.g. name_chart
     key: str                               # "28" | "5" | "9:5"
     data: dict[str, Any] = Field(default_factory=dict)
     updated_by: str | None = None

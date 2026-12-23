@@ -45,14 +45,25 @@ class TestNameReport:
         assert "emotional pain" in r["description"]
         # short is the client's one-line meaning for the root (1 = Communication)
         assert "Communication" in r["short"]
-        # 28 is not on the client's avoid list, so no correction is forced
-        assert r["needs_correction"] is False
+        # the client's chart calls 28 "Not a good name number"
+        assert r["needs_correction"] is True
 
     def test_client_avoid_number_needs_correction(self):
-        """Compound 9 is on the client's explicit 'Avoid this name number' list."""
-        from app.numerology.rules import name_favourable
-        assert name_favourable(9) is False
-        assert name_favourable(28) is True
+        """Each number the app rejects is one the client's own text rejects, and no others."""
+        from app.numerology.rules import name_chart, name_favourable
+        says = re.compile(
+            r"Avoid this name number|Not good name|Not a good name number"
+            r"|not beneficial|no one shall have a name"
+        )
+        rejected = {n for n in range(3, 101) if not name_favourable(n)}
+        assert rejected == {4, 8, 11, 12, 13, 20, 28, 74, 87}
+        assert rejected == {n for n in range(3, 101) if says.search(name_chart(n)["description"])}
+
+    def test_name_chart_text_is_whole(self):
+        """Entries that mention their own number mid-text used to be cut off there."""
+        from app.numerology.rules import name_chart
+        assert name_chart(47)["description"].endswith("They should refrain from sins.")
+        assert "Name number 55 indicates heroism" in name_chart(55)["description"]
 
     def test_full_report_shape(self):
         r = full_name_report("Pankaj Kabiraj", date(1995, 8, 15), "male")

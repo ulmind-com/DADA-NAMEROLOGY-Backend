@@ -323,16 +323,19 @@ def admin_report_pdf(report_id: str, db: DB = Depends(get_db), _: User = Depends
 
 
 # ----------------------------------------------------------------------- RULES
+RULE_SETS = {
+    "name_chart": rulestore.all_name_chart,
+    "vehicle_master": rulestore.all_vehicle_master,
+    "vehicle_patterns": rulestore.vehicle_patterns,
+    "mobile_combinations": rulestore.all_mobile_combinations,
+    "business_master": rulestore.all_business_master,
+    "business_compound": rulestore.all_business_compound,
+}
+
+
 @router.get("/rules/{kind}", summary="name_chart | vehicle_master | vehicle_patterns | mobile_combinations | business_master | business_compound")
 def get_rules(kind: str, db: DB = Depends(get_db), _: User = Depends(admin_user)):
-    base = {
-        "name_chart": rulestore.all_name_chart,
-        "vehicle_master": rulestore.all_vehicle_master,
-        "vehicle_patterns": rulestore.vehicle_patterns,
-        "mobile_combinations": rulestore.all_mobile_combinations,
-        "business_master": rulestore.all_business_master,
-        "business_compound": rulestore.all_business_compound,
-    }.get(kind)
+    base = RULE_SETS.get(kind)
     if not base:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unknown rule set.")
     overrides = [r.key for r in db.rules.find({"kind": kind})]
@@ -341,6 +344,9 @@ def get_rules(kind: str, db: DB = Depends(get_db), _: User = Depends(admin_user)
 
 @router.put("/rules", summary="Create or update one rule entry")
 def upsert_rule(body: RuleUpsertIn, db: DB = Depends(get_db), admin: User = Depends(admin_user)):
+    # Overrides are merged into an entry on every start, so one that cannot merge would stop the API.
+    if not isinstance(RULE_SETS[body.kind]().get(body.key), dict):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "There is no such rule to edit.")
     existing = db.rules.find_one({"kind": body.kind, "key": body.key})
     if existing:
         db.rules.update(

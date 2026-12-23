@@ -98,8 +98,8 @@ def vehicle_patterns() -> dict:
 
 
 def name_favourable(compound: int) -> bool:
-    """Client's verdict: a name number is unfavourable only when the client's own
-    chart marks it 'Avoid this name number'. Everything else is acceptable."""
+    """Client's verdict: a name number is unfavourable only when the client's own chart
+    says so in words: avoid it, not good, not beneficial. Everything else is acceptable."""
     entry = name_chart(compound)
     if entry:
         return not entry.get("avoid", False)

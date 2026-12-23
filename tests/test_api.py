@@ -186,6 +186,11 @@ class TestAdmin:
         # partial matches hit both name and email columns
         assert client.get(f"{B}/admin/users?q=tester", headers=admin_headers).json()["total"] >= 1
 
+    def test_rule_that_cannot_merge_is_refused(self, client, admin_headers):
+        for kind, key in (("name_chart", "999"), ("vehicle_patterns", "sequential")):
+            body = {"kind": kind, "key": key, "data": {"x": 1}}
+            assert client.put(f"{B}/admin/rules", headers=admin_headers, json=body).status_code == 400
+
     def test_rule_override_goes_live_then_reverts(self, client, admin_headers):
         # editing the client's Name Chart takes effect on the next request
         client.put(
