@@ -44,9 +44,7 @@ async def lifespan(app: FastAPI):
         settings.MONGODB_DB,
         "on" if settings.cloudinary_enabled else "off",
     )
-    # Only the live server spends provider calls ahead of time.
-    live = settings.ENV == "production" and settings.NAVAMSHA_API_KEY
-    warm = panchang_warm.start(db) if live else None
+    warm = panchang_warm.start(db) if panchang_warm.live() else None
     yield
     if warm:
         warm.set()

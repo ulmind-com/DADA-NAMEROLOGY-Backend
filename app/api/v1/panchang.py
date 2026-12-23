@@ -112,7 +112,7 @@ def day(
     place = _place(city, user, db)
     if on:
         _in_range(on)
-    background.add_task(panchang_warm.note_place, db, place["id"])
+    background.add_task(panchang_warm.note_place, db, place)
     with _provider():
         if on:
             return svc.day_panchang(db, place, on)
