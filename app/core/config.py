@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     SMTP_TLS: bool = True
 
     # --- google oauth (comma separated: web / ios / android client ids)
+    # The Web client id of the client's Firebase project. It is public (the app sends it to Google),
+    # so it lives here; GOOGLE_CLIENT_IDS_RAW replaces it when set.
+    GOOGLE_WEB_CLIENT_ID: str = "769985554070-ohrvbifvebutk6oi94797sador4p2ffc.apps.googleusercontent.com"
     GOOGLE_CLIENT_IDS_RAW: str = ""
 
     # --- cors (comma separated, or *)
@@ -96,7 +99,7 @@ class Settings(BaseSettings):
 
     @property
     def GOOGLE_CLIENT_IDS(self) -> list[str]:
-        return self._split(self.GOOGLE_CLIENT_IDS_RAW)
+        return self._split(self.GOOGLE_CLIENT_IDS_RAW or self.GOOGLE_WEB_CLIENT_ID)
 
     @property
     def CORS_ORIGINS(self) -> list[str]:

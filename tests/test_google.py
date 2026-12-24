@@ -44,5 +44,6 @@ def test_an_unverified_google_email_opens_nothing(client, google):
 
 def test_google_is_off_until_a_client_id_is_set(client, google, monkeypatch):
     monkeypatch.setattr(settings, "GOOGLE_CLIENT_IDS_RAW", "")
+    monkeypatch.setattr(settings, "GOOGLE_WEB_CLIENT_ID", "")
     assert client.post(URL, json={"id_token": "good"}).status_code == 503
     assert client.get("/api/v1/config").json()["google_client_id"] is None

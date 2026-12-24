@@ -25,7 +25,7 @@ from the list you were given:
 | `CLOUDINARY_CLOUD_NAME` / `_API_KEY` / `_SECRET` | Cloudinary credentials |
 | `NAVAMSHA_API_KEY` | Panchang and shubh muhurat. Leave blank to hide them in the app |
 | `APITXT_AUTHKEY` / `APITXT_PROJECT_REF_ID` | WhatsApp sign-in codes (apitxt.com). Leave blank to hide WhatsApp in the app |
-| `GOOGLE_CLIENT_IDS_RAW` | OAuth **Web client id** first (the app reads it from `/config`), then any others, comma-separated. Blank turns Google sign-in off |
+| `GOOGLE_CLIENT_IDS_RAW` | OAuth **Web client id** first (the app reads it from `/config`), then any others, comma-separated. Blank uses the client's own id from `config.py` |
 | `CORS_ORIGINS_RAW` | The admin panel's URL. Put `*` for now and tighten it in step 3 |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | The super-admin seeded on first boot |
 
