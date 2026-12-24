@@ -221,5 +221,8 @@ def allow_place(db: DB, user_id: str, city_id: str) -> bool:
         return True
     if len(used) >= PLACES_PER_DAY:
         return False
-    col.update_one(key, {"$addToSet": {"places": city_id}}, upsert=True)
+    # Only today's count matters. `seen` lets the database clear it, so no history of places builds up.
+    col.update_one(
+        key, {"$addToSet": {"places": city_id}, "$set": {"seen": datetime.now(UTC)}}, upsert=True
+    )
     return True

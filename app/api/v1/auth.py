@@ -480,4 +480,6 @@ def delete_me(user: User = Depends(current_user), db: DB = Depends(get_db)):
     if user.role == Role.superadmin:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Super-admin accounts cannot be self-deleted.")
     destroy(user.avatar_public_id)
+    for r in db.reports.find({"user_id": user.id, "pdf_public_id": {"$ne": None}}):
+        destroy(r.pdf_public_id, resource_type="raw")
     db.delete_user_cascade(user.id)

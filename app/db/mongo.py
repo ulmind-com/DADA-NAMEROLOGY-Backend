@@ -176,6 +176,7 @@ class DB:
         """Mongo has no foreign keys, so related documents are removed explicitly."""
         self.reports.delete_many({"user_id": user_id})
         self.refresh_tokens.delete_many({"user_id": user_id})
+        self.raw["places_used"].delete_many({"_id": {"$regex": f"^{user_id}:"}})
         self.users.delete(user_id)
 
 
@@ -230,6 +231,9 @@ def ensure_indexes(db: DB) -> None:
     _index(db.refresh_tokens.col, "token_hash")
     _index(db.refresh_tokens.col, "user_id")
     _index(db.refresh_tokens.col, "expires_at", expireAfterSeconds=0)
+    used = db.raw["places_used"]
+    used.update_many({"seen": {"$exists": False}}, {"$currentDate": {"seen": True}})
+    _index(used, "seen", expireAfterSeconds=2 * 86400)
 
     _index(db.reports.col, [("user_id", ASC), ("created_at", DESC)])
     _index(db.reports.col, [("created_at", DESC)])
