@@ -178,7 +178,7 @@ def build_report_pdf(report_type: str, title: str, result: dict, user_name: str 
         HRFlowable(width="100%", thickness=0.6, color=LINE),
         Spacer(1, 6),
         Paragraph(
-            "This report is generated from the classical Chaldean numerology system for guidance "
+            "This report is generated from the classical Chaldean numerologgy system for guidance "
             "and self-reflection. It is not a substitute for professional medical, legal or "
             "financial advice.", SMALL,
         ),

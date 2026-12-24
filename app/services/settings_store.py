@@ -8,7 +8,7 @@ from app.models import AppSetting, utcnow
 DEFAULTS: dict[str, dict[str, Any]] = {
     "free_full_reports": {"value": 1, "label": "Free detailed reports per user"},
     "premium_price_inr": {"value": 499, "label": "Premium price (INR)"},
-    "vehicle_enabled": {"value": True, "label": "Vehicle numerology live"},
+    "vehicle_enabled": {"value": True, "label": "Vehicle numerologgy live"},
     "maintenance": {"value": False, "message": "", "label": "Maintenance mode"},
     "support_whatsapp": {"value": "", "label": "Support WhatsApp number"},
     "announcement": {"value": "", "label": "Home screen announcement"},

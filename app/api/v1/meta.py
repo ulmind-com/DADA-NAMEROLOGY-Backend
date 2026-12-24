@@ -40,9 +40,9 @@ def public_config(db: DB = Depends(get_db)):
             "message": s.get("maintenance", {}).get("message", ""),
         },
         "modules": [
-            {"key": "name", "title": "Name Numerology", "enabled": True},
-            {"key": "mobile", "title": "Mobile Numerology", "enabled": True},
-            {"key": "vehicle", "title": "Vehicle Numerology",
+            {"key": "name", "title": "Name Numerologgy", "enabled": True},
+            {"key": "mobile", "title": "Mobile Numerologgy", "enabled": True},
+            {"key": "vehicle", "title": "Vehicle Numerologgy",
              "enabled": bool(s.get("vehicle_enabled", {}).get("value", True))},
         ],
     }
