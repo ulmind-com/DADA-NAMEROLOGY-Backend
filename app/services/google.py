@@ -11,6 +11,10 @@ log = logging.getLogger("dada.google")
 
 def verify_google_id_token(token: str) -> dict:
     """Validate a Google ID token and return the normalised profile."""
+    # Without our own client id to compare with, a token made for any other app would pass.
+    if not settings.GOOGLE_CLIENT_IDS:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Google sign-in is not available yet.")
+
     try:
         from google.auth.transport import requests as g_requests
         from google.oauth2 import id_token as g_id_token
@@ -21,8 +25,7 @@ def verify_google_id_token(token: str) -> dict:
     info = None
     last_error: Exception | None = None
 
-    audiences = settings.GOOGLE_CLIENT_IDS or [None]
-    for aud in audiences:
+    for aud in settings.GOOGLE_CLIENT_IDS:
         try:
             info = g_id_token.verify_oauth2_token(token, request, aud)
             break
@@ -37,6 +40,9 @@ def verify_google_id_token(token: str) -> dict:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token issuer.")
     if not info.get("email"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Google account has no email address.")
+    # An unverified address could belong to someone else, whose account it would open.
+    if not info.get("email_verified"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Please verify your email with Google first.")
 
     return {
         "google_id": info["sub"],

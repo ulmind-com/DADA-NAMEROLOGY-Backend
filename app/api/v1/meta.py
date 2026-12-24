@@ -32,6 +32,8 @@ def public_config(db: DB = Depends(get_db)):
         "support_whatsapp": s.get("support_whatsapp", {}).get("value", ""),
         "panchang_enabled": bool(settings.NAVAMSHA_API_KEY),
         "whatsapp_enabled": whatsapp.enabled() or settings.OTP_DEV_ECHO,
+        # The web client id, which is public; the app needs it to ask Google for a token.
+        "google_client_id": next(iter(settings.GOOGLE_CLIENT_IDS), None),
         "uploads_enabled": settings.cloudinary_enabled,
         "maintenance": {
             "enabled": bool(s.get("maintenance", {}).get("value", False)),
