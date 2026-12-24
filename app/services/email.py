@@ -45,7 +45,7 @@ def _otp_html(code: str, purpose: str, name: str = "") -> str:
              style="background:#FFFDF8;border:1px solid #EEDCC4;border-radius:22px;overflow:hidden;">
         <tr><td style="padding:28px 32px 8px;text-align:center;">
           <div style="font:700 13px/1 Poppins,sans-serif;letter-spacing:3px;color:{BRAND};">DADA'S</div>
-          <div style="font:700 27px/1.3 Georgia,serif;color:#3A2A1E;margin-top:6px;">NUMEROLOGY</div>
+          <div style="font:700 27px/1.3 Georgia,serif;color:#3A2A1E;margin-top:6px;">NUMEROLOGGY</div>
           <div style="height:1px;background:#EEDCC4;margin:20px 0;"></div>
           <div style="font:600 19px/1.4 Poppins,sans-serif;color:#3A2A1E;">{heading}</div>
         </td></tr>
@@ -62,7 +62,7 @@ def _otp_html(code: str, purpose: str, name: str = "") -> str:
         </td></tr>
         <tr><td style="background:{BG};padding:16px 32px;text-align:center;
                        font:400 11.5px/1.6 Poppins,sans-serif;color:#A2907F;">
-          © DADA'S NUMEROLOGY · Name · Mobile · Vehicle
+          © DADA'S NUMEROLOGGY · Name · Mobile · Vehicle
         </td></tr>
       </table>
     </td></tr>
@@ -132,13 +132,13 @@ def send_email(to: str, subject: str, html: str, text: str = "") -> bool:
 
 def send_otp_email(to: str, code: str, purpose: str = "signup", name: str = "") -> bool:
     subject = {
-        "signup": f"{code} is your DADA'S NUMEROLOGY verification code",
+        "signup": f"{code} is your DADA'S NUMEROLOGGY verification code",
         "login": f"{code} is your login code",
         "reset": f"{code} — reset your password",
     }.get(purpose, f"{code} is your verification code")
     return send_email(
         to, subject, _otp_html(code, purpose, name),
-        text=f"Your DADA'S NUMEROLOGY code is {code}. It expires in {settings.OTP_TTL_MINUTES} minutes.",
+        text=f"Your DADA'S NUMEROLOGGY code is {code}. It expires in {settings.OTP_TTL_MINUTES} minutes.",
     )
 
 
@@ -149,7 +149,7 @@ def send_welcome_email(to: str, name: str) -> bool:
   <table role="presentation" width="520" style="background:#FFFDF8;border:1px solid #EEDCC4;border-radius:22px;">
    <tr><td style="padding:32px;text-align:center;">
      <div style="font:700 13px/1 Poppins;letter-spacing:3px;color:{BRAND};">WELCOME TO</div>
-     <div style="font:700 27px/1.3 Georgia,serif;color:#3A2A1E;margin:6px 0 18px;">DADA'S NUMEROLOGY</div>
+     <div style="font:700 27px/1.3 Georgia,serif;color:#3A2A1E;margin:6px 0 18px;">DADA'S NUMEROLOGGY</div>
      <div style="font:400 14px/1.8 Poppins;color:#6B5647;text-align:left;">
        Namaste {name},<br/><br/>
        Your account is ready. You can now check your <b>Name</b>, <b>Mobile Number</b> and
@@ -160,4 +160,4 @@ def send_welcome_email(to: str, name: str) -> bool:
    </td></tr>
   </table>
  </td></tr></table></div>"""
-    return send_email(to, "Welcome to DADA'S NUMEROLOGY", html, f"Welcome {name}!")
+    return send_email(to, "Welcome to DADA'S NUMEROLOGGY", html, f"Welcome {name}!")

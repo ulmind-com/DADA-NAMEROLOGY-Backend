@@ -88,7 +88,7 @@ def _decor(canvas, doc):
                     cx + math.cos(a) * r, cy + math.sin(a) * r)
     canvas.setFillColor(MUTED)
     canvas.setFont("Helvetica", 7.5)
-    canvas.drawString(20 * mm, 12 * mm, "DADA'S NUMEROLOGY")
+    canvas.drawString(20 * mm, 12 * mm, "DADA'S NUMEROLOGGY")
     canvas.drawRightString(A4[0] - 20 * mm, 12 * mm, f"Page {doc.page}")
     canvas.restoreState()
 
@@ -140,7 +140,7 @@ def build_report_pdf(report_type: str, title: str, result: dict, user_name: str 
     doc = SimpleDocTemplate(
         buf, pagesize=A4,
         leftMargin=20 * mm, rightMargin=20 * mm, topMargin=22 * mm, bottomMargin=20 * mm,
-        title=f"{title} — DADA'S NUMEROLOGY", author="DADA'S NUMEROLOGY",
+        title=f"{title} — DADA'S NUMEROLOGGY", author="DADA'S NUMEROLOGGY",
     )
     S: list = []
     if GANESHA.exists():
@@ -149,7 +149,7 @@ def build_report_pdf(report_type: str, title: str, result: dict, user_name: str 
         S += [img, Spacer(1, 4)]
     S += [
         Paragraph("DADA'S", BRAND_BIG),
-        Paragraph("NUMEROLOGY", BRAND_SUB),
+        Paragraph("NUMEROLOGGY", BRAND_SUB),
         Spacer(1, 6),
         Paragraph(
             f"{report_type.upper()} REPORT &nbsp;·&nbsp; {datetime.now().strftime('%d %B %Y')}",

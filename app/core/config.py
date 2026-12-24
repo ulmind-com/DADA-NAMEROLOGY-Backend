@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
 
-    PROJECT_NAME: str = "DADA'S NUMEROLOGY"
+    PROJECT_NAME: str = "DADA'S NUMEROLOGGY"
     API_V1: str = "/api/v1"
     ENV: str = "development"
     DEBUG: bool = True
@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
-    SMTP_FROM: str = "DADA'S NUMEROLOGY <no-reply@dadanumerology.com>"
+    SMTP_FROM: str = "DADA'S NUMEROLOGGY <no-reply@dadanumerology.com>"
     SMTP_TLS: bool = True
 
     # --- google oauth (comma separated: web / ios / android client ids)
