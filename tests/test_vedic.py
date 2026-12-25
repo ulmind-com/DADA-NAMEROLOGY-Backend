@@ -110,3 +110,11 @@ def test_bad_input_and_signed_out(client, headers, kundlit):
                 {"dob": "1985-06-18", "name": ""}):
         assert client.post(url, headers=headers, json=bad).status_code == 422
     assert kundlit["sent"] == []
+
+
+def test_filling_ahead_covers_all_nine_once(client, kundlit):
+    db = DB(get_database())
+    svc.fill(db, pause=0)
+    svc.fill(db, pause=0)
+    assert len(kundlit["sent"]) == 9
+    assert sorted(d["_id"] for d in db.raw["vedic_readings"].find()) == list(range(1, 10))

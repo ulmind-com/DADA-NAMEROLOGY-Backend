@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from datetime import UTC, date, datetime, timedelta
 
 import httpx
@@ -88,6 +89,19 @@ def reading(db: DB, n: int) -> dict:
         raise
     col.replace_one({"_id": n}, {"_id": n, "data": data, "at": now}, upsert=True)
     return data
+
+
+def fill(db: DB, pause: float = 2.0) -> None:
+    """Fetch what is missing or old, so that no reader waits for Kundlit."""
+    for n in range(1, 10):
+        try:
+            reading(db, n)
+        except VedicUnavailable:
+            pass   # a reader who needs it will ask again
+        except Exception:
+            log.exception("Could not save the Vedic readings")
+            return
+        time.sleep(pause)
 
 
 def source_link(source: str) -> str:

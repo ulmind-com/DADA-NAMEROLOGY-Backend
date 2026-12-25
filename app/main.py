@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, status
@@ -29,7 +30,7 @@ log = logging.getLogger("dada")
 async def lifespan(app: FastAPI):
     from app.api.v1.admin import reload_rules
     from app.db.seed import seed
-    from app.services import panchang_warm
+    from app.services import panchang_warm, vedic
 
     db = DB(get_database())
     db.raw.client.admin.command("ping")      # fail fast if Mongo is unreachable
@@ -44,6 +45,8 @@ async def lifespan(app: FastAPI):
         settings.MONGODB_DB,
         "on" if settings.cloudinary_enabled else "off",
     )
+    if panchang_warm.live():
+        threading.Thread(target=vedic.fill, args=(db,), name="vedic-fill", daemon=True).start()
     warm = panchang_warm.start(db) if panchang_warm.live() else None
     yield
     if warm:
