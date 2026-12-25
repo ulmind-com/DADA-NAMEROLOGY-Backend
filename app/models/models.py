@@ -67,6 +67,7 @@ class User(Doc):
     google_id: str | None = None
     avatar_url: str | None = None
     avatar_public_id: str | None = None   # Cloudinary handle, so old images can be replaced
+    avatar: str | None = None   # A picture drawn by the app, shown instead of the photo
 
     dob: date | None = None
     birth_time: str | None = None

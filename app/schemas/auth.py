@@ -106,6 +106,7 @@ class UserOut(BaseModel):
     phone: str | None = None
     whatsapp: str | None = None
     avatar_url: str | None = None
+    avatar: str | None = None
     dob: date | None = None
     birth_time: str | None = None
     birth_place: str | None = None
@@ -154,6 +155,11 @@ class ProfileUpdateIn(BaseModel):
     birth_time: str | None = None
     birth_place: str | None = None
     gender: str | None = None
+    # One of the pictures the app can draw, or "" to go back to the photo.
+    avatar: str | None = Field(
+        default=None,
+        pattern=r"^(|planet-[1-9]|rashi-([1-9]|1[0-2])|vastu-(ganesha|lotus|diya|kalash|compass|yantra|home|bell|feather))$",
+    )
 
 
 class PasswordChangeIn(BaseModel):

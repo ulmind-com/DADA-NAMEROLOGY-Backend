@@ -309,6 +309,16 @@ class TestUploads:
         )
         assert res.status_code == 503
 
+    def test_a_drawn_avatar_can_be_chosen_and_removed(self, client, user_headers):
+        def patch(avatar):
+            return client.patch(f"{B}/auth/me", headers=user_headers, json={"avatar": avatar})
+
+        for avatar in ("planet-9", "rashi-12", "", "vastu-lotus"):
+            assert patch(avatar).json()["avatar"] == avatar
+        for made_up in ("planet-0", "rashi-13", "vastu-car", "http://example.com/x.png"):
+            assert patch(made_up).status_code == 422
+        assert client.delete(f"{B}/auth/me/avatar", headers=user_headers).json()["avatar"] is None
+
     def test_share_falls_back_to_the_api_link(self, client, user_headers):
         """With Cloudinary off the share link points at our own public endpoint,
         so sharing keeps working either way."""

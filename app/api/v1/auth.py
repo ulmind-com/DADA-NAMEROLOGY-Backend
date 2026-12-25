@@ -463,7 +463,7 @@ def upload_profile_photo(
         destroy(user.avatar_public_id)
 
     db.users.update(
-        user.id, {"avatar_url": uploaded["url"], "avatar_public_id": uploaded["public_id"]}
+        user.id, {"avatar_url": uploaded["url"], "avatar_public_id": uploaded["public_id"], "avatar": None}
     )
     return UserOut.model_validate(db.users.get(user.id))
 
@@ -471,7 +471,7 @@ def upload_profile_photo(
 @router.delete("/me/avatar", response_model=UserOut, summary="Remove the profile photo")
 def delete_profile_photo(user: User = Depends(current_user), db: DB = Depends(get_db)):
     destroy(user.avatar_public_id)
-    db.users.update(user.id, {"avatar_url": None, "avatar_public_id": None})
+    db.users.update(user.id, {"avatar_url": None, "avatar_public_id": None, "avatar": None})
     return UserOut.model_validate(db.users.get(user.id))
 
 

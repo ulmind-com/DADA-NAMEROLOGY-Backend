@@ -178,7 +178,7 @@ def list_users(
                 "id": u.id, "email": public_email(u.email), "full_name": u.full_name, "phone": u.phone,
                 "role": u.role.value, "is_active": u.is_active, "is_premium": u.is_premium,
                 "is_email_verified": u.is_email_verified, "provider": u.provider,
-                "avatar_url": u.avatar_url, "dob": u.dob, "gender": u.gender,
+                "avatar_url": u.avatar_url, "avatar": u.avatar, "dob": u.dob, "gender": u.gender,
                 "reports_count": counts.get(u.id, 0),
                 "created_at": u.created_at, "last_login_at": u.last_login_at,
             }
@@ -198,7 +198,7 @@ def get_user(user_id: str, db: DB = Depends(get_db), _: User = Depends(admin_use
             "id": u.id, "email": public_email(u.email), "full_name": u.full_name, "phone": u.phone,
             "role": u.role.value, "is_active": u.is_active, "is_premium": u.is_premium,
             "is_email_verified": u.is_email_verified, "provider": u.provider,
-            "avatar_url": u.avatar_url, "dob": u.dob, "birth_time": u.birth_time,
+            "avatar_url": u.avatar_url, "avatar": u.avatar, "dob": u.dob, "birth_time": u.birth_time,
             "birth_place": u.birth_place, "gender": u.gender,
             "free_reports_used": u.free_reports_used,
             "created_at": u.created_at, "last_login_at": u.last_login_at,
