@@ -201,7 +201,7 @@ def suggest_corrections(
                      if is_business else f"Name Number {a['compound']}",
             "rating": "good",
             "rating_color": rules.rating_color("good"),
-            "short": (entry.get("description", "")[:70] + "…") if entry.get("description") else "",
+            "short": _opening(entry.get("description", ""), 90),
             "score": score,
             "change": _describe_change(norm, full),
         }
@@ -312,8 +312,8 @@ def full_name_report(
 def _case_study(compound: int, name_root: int, radical: int, destiny: int) -> dict:
     rp = rules.root_profile_client(name_root)
     lines = [
-        f"Your name carries compound number {compound} (Name Number {compound}), "
-        f"which reduces to {name_root} — ruled by {rp.get('planet')}.",
+        f"Your name carries compound number {compound} "
+        f"which reduces to {name_root}, ruled by {rp.get('planet')}.",
         f"Your radical number is {radical} and your destiny number is {destiny}.",
     ]
     c1 = _compat(name_root, radical)
@@ -322,15 +322,11 @@ def _case_study(compound: int, name_root: int, radical: int, destiny: int) -> di
     lines.append(c2["note"])
     if c1["level"] == "enemy" or c2["level"] == "enemy":
         lines.append(
-            "Because the name number conflicts with your birth numbers, effort does not "
-            "convert into result at the expected rate. A small spelling correction usually "
-            "resolves this without changing how the name sounds."
+            "The name number conflicts with your birth numbers, so a spelling correction "
+            "is worth considering."
         )
     else:
-        lines.append(
-            "The name number cooperates with your birth numbers, so your efforts compound "
-            "over time rather than resetting."
-        )
+        lines.append("The name number does not conflict with either of your birth numbers.")
     return {"summary": " ".join(lines), "points": lines}
 
 
@@ -343,8 +339,22 @@ def _remedies(radical: int, destiny: int, rating: str) -> list[str]:
         f"Numbers to avoid: {', '.join(map(str, rp.get('enemy', []))) or '—'}.",
     ]
     if rating == "bad":
-        out.insert(0, "Apply the suggested spelling correction and use it consistently everywhere — signature, documents and social media.")
+        out.insert(0, "Choose one of the corrected spellings above.")
     return out
+
+
+def _opening(text: str, limit: int) -> str:
+    """The first whole sentences of `text` within `limit`; never half a word."""
+    text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    stop = text.rfind(". ", 0, limit)
+    return text[: stop + 1] if stop > 0 else text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
+
+def _either(numbers: list[int]) -> str:
+    words = [str(n) for n in numbers]
+    return " or ".join(filter(None, [", ".join(words[:-1]), words[-1] if words else ""]))
 
 
 # --------------------------------------------------------------- new born
@@ -364,7 +374,7 @@ def newborn_report(dob: date, birth_time: str = "", place: str = "", gender: str
             "compound": c,
             "title": f"Name Number {c}",
             "rating": "good",
-            "short": rules.name_chart(c).get("description", "")[:80],
+            "short": _opening(rules.name_chart(c).get("description", ""), 90),
         }
         for c in range(10, 101)
         if rules.name_favourable(c) and reduce_to_root(c) in friendly
@@ -386,10 +396,8 @@ def newborn_report(dob: date, birth_time: str = "", place: str = "", gender: str
         "avoid_letters": _luckiest_letters(enemy),
         "target_compounds": good_compounds,
         "guidance": (
-            f"Choose a name whose Chaldean compound reduces to one of {friendly}. "
-            f"Starting the name with these letters — {', '.join(_luckiest_letters(friendly)[:12])} — "
-            "gives the child a naturally supportive vibration. "
-            f"Avoid names that total to {enemy}."
+            f"Look for a name that totals {_either(friendly)}, beginning with one of the letters below."
+            + (f" Avoid names that total {_either(enemy)}." if enemy else "")
         ),
         "colors": rp_rad.get("colors", []),
     }
