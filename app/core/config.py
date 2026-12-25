@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     NAVAMSHA_API_KEY: str = ""
     NAVAMSHA_BASE_URL: str = "https://api.navamsha.in/api/v1"
 
+    # --- Vedic numerology readings (free, no key; its source line must be shown)
+    KUNDLIT_URL: str = "https://kundlit.com/api/mcp"
+
     # --- WhatsApp one-time codes (apitxt.com). Blank hides WhatsApp sign-in in the app.
     APITXT_AUTHKEY: str = ""
     APITXT_PROJECT_REF_ID: str = ""

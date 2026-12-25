@@ -11,6 +11,7 @@ from app.numerology.mobile import analyse_mobile, compare_numbers
 from app.numerology.name import full_name_report, newborn_report, quick_name, suggest_corrections
 from app.numerology.numeroscope import build as build_numeroscope
 from app.numerology.numeroscope import recommend_mobile_total
+from app.numerology.vedic import build as build_vedic
 from app.numerology.vehicle import analyse_vehicle, suggest_plate_numbers
 from app.schemas.numerology import (
     AnalysisOut,
@@ -20,8 +21,10 @@ from app.schemas.numerology import (
     NameQuickIn,
     NewBornIn,
     PlateSuggestIn,
+    VedicIn,
     VehicleIn,
 )
+from app.services import vedic as kundlit
 from app.services.settings_store import get_setting
 
 router = APIRouter(prefix="/numerology", tags=["numerology"])
@@ -183,6 +186,26 @@ def vehicle(
 @router.post("/vehicle/suggest", response_model=AnalysisOut, summary="Best running numbers for a plate")
 def vehicle_suggest(body: PlateSuggestIn):
     return AnalysisOut(result={"suggestions": suggest_plate_numbers(body.dob, body.length)})
+
+
+# ----------------------------------------------------------------------- VEDIC
+@router.post("/vedic", response_model=AnalysisOut, summary="Mulank, Bhagyank and Namank")
+def vedic(body: VedicIn, db: DB = Depends(get_db), _: User = Depends(current_user)):
+    result = build_vedic(body.dob, body.name)
+    mulank, bhagyank, _namank = result["numbers"]
+    try:
+        first = kundlit.reading(db, mulank["number"])
+        second = kundlit.reading(db, bhagyank["number"])
+    except kundlit.VedicUnavailable as exc:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "The Vedic reading is not available right now. Please try again in a while.",
+        ) from exc
+    mulank["meaning"], bhagyank["meaning"] = first["meaning"], second["meaning"]
+    result["lucky"] = first["lucky"]
+    result["source"] = first["source"]
+    result["source_url"] = kundlit.source_link(first["source"])
+    return AnalysisOut(result=result)
 
 
 # ----------------------------------------------------------------- REFERENCE

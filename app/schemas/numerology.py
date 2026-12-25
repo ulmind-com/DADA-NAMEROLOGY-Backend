@@ -1,9 +1,11 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.numerology.chaldean import normalize_name
 
 
 class NameQuickIn(BaseModel):
@@ -24,6 +26,25 @@ class NewBornIn(BaseModel):
     time: str | None = ""
     place: str | None = ""
     gender: str | None = ""
+
+
+class VedicIn(BaseModel):
+    dob: date
+    name: str = Field(min_length=1, max_length=80)
+
+    @field_validator("dob")
+    @classmethod
+    def _born(cls, v: date) -> date:
+        if not 1900 <= v.year or v > date.today() + timedelta(days=1):
+            raise ValueError("Please enter a valid date of birth.")
+        return v
+
+    @field_validator("name")
+    @classmethod
+    def _letters(cls, v: str) -> str:
+        if not normalize_name(v):
+            raise ValueError("Please enter the name in English letters.")
+        return v.strip()
 
 
 class MobileIn(BaseModel):
