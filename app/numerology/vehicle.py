@@ -19,7 +19,13 @@ _CLEAN = re.compile(r"[^A-Z0-9]+")
 # Indian plate: WB 06 AB 1234  -> state / rto / series / number
 _PLATE = re.compile(r"^([A-Z]{2})(\d{1,2})([A-Z]{0,3})(\d{1,4})$")
 
-VEHICLE_TYPES = ["car", "bike", "commercial", "other"]
+# What the app can draw, and how a report names it.
+VEHICLE_TYPES = {
+    "car": "Car", "bike": "Bike", "commercial": "Commercial", "other": "Other",
+    "hatchback": "Hatchback", "suv": "SUV", "jeep": "Jeep", "sports": "Sports car", "van": "Van", "pickup": "Pickup",
+    "scooter": "Scooter", "auto": "Auto", "erickshaw": "E-rickshaw", "bus": "Bus", "minitruck": "Mini truck",
+    "tractor": "Tractor", "ambulance": "Ambulance", "excavator": "Excavator",
+}
 
 
 def clean_plate(raw: str) -> str:

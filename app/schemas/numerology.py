@@ -6,6 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.numerology.chaldean import normalize_name
+from app.numerology.vehicle import VEHICLE_TYPES
 
 
 class NameQuickIn(BaseModel):
@@ -63,8 +64,16 @@ class MobileCompareIn(BaseModel):
 class VehicleIn(BaseModel):
     registration: str = Field(min_length=2, max_length=24)
     dob: date | None = None
-    vehicle_type: Literal["car", "bike", "commercial", "other"] = "car"
+    vehicle_type: str = "car"
     owner_name: str | None = ""
+
+
+    @field_validator("vehicle_type")
+    @classmethod
+    def _known_vehicle(cls, v: str) -> str:
+        if v not in VEHICLE_TYPES:
+            raise ValueError(f"vehicle_type should be one of: {', '.join(VEHICLE_TYPES)}")
+        return v
 
 
 class PlateSuggestIn(BaseModel):

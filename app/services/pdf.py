@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
@@ -23,6 +23,8 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
+
+from app.numerology.vehicle import VEHICLE_TYPES
 
 CREAM = colors.HexColor("#FBF3E7")
 BRAND = colors.HexColor("#B3441E")
@@ -67,7 +69,7 @@ KICKER = ParagraphStyle("kick", parent=_ss["Normal"], fontName="Helvetica-Bold",
 H2 = ParagraphStyle("h2", parent=_ss["Heading2"], fontName="Helvetica-Bold", fontSize=12.5,
                     textColor=BRAND, spaceBefore=14, spaceAfter=6)
 BODY = ParagraphStyle("body", parent=_ss["Normal"], fontName="Helvetica", fontSize=10,
-                      leading=15.5, textColor=INK)
+                      leading=15.5, textColor=INK, alignment=TA_JUSTIFY)
 SMALL = ParagraphStyle("small", parent=BODY, fontSize=8.5, textColor=MUTED)
 CENTER = ParagraphStyle("center", parent=BODY, alignment=TA_CENTER)
 
@@ -355,7 +357,7 @@ def _mobile_sections(r: dict) -> list:
 def _vehicle_sections(r: dict) -> list:
     rows = [
         ("Registration", r.get("formatted", "")),
-        ("Vehicle Type", str(r.get("vehicle_type", "")).title()),
+        ("Vehicle Type", VEHICLE_TYPES.get(r.get("vehicle_type", ""), "")),
         ("Running Number", r.get("running_number", "")),
         ("Compounding", str(r.get("compound", ""))),
         ("Total", str(r.get("total", ""))),
